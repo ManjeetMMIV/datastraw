@@ -29,7 +29,7 @@ LINES = {
 }
 
 
-async def speak(name: str, text: str) -> str:
+async def speak(name: str, text: str, voice: str = "marin", path: Path | None = None) -> str:
     url = f"wss://api.openai.com/v1/realtime?model={MODEL}"
     audio = bytearray()
     async with websockets.connect(
@@ -42,7 +42,7 @@ async def speak(name: str, text: str) -> str:
                 "output_modalities": ["audio"],
                 "instructions": "You are Aria, a warm Indian customer support agent. "
                                 "Say exactly the line you are given, naturally, and nothing else.",
-                "audio": {"output": {"voice": "marin", "format": {"type": "audio/pcm", "rate": 24000}}},
+                "audio": {"output": {"voice": voice, "format": {"type": "audio/pcm", "rate": 24000}}},
             },
         }))
         await ws.send(json.dumps({
@@ -62,7 +62,7 @@ async def speak(name: str, text: str) -> str:
                     return f"{name}: FAILED {json.dumps(event['response'].get('status_details'))}"
                 usage = event["response"]["usage"]
                 break
-    path = OUT / f"check_{name}.wav"
+    path = path or OUT / f"check_{name}.wav"
     with wave.open(str(path), "wb") as wav:
         wav.setnchannels(1)
         wav.setsampwidth(2)
