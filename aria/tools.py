@@ -66,8 +66,9 @@ def _damage_answer(delivered: bool, days: int | None) -> str:
         return "Does not apply, because it has not been delivered."
     if days > DAMAGE_WINDOW_DAYS:
         return ("Too late for a replacement. Tell the customer damage must be reported within 48 hours and this was "
-                f"delivered {days} days ago. Promise nothing. Then transfer to a human.")
-    return "In time. Tell the customer photos are needed for a replacement. Then transfer to a human."
+                f"delivered {days} days ago. Promise nothing. Call transfer_to_human right away.")
+    return ("In time. Call transfer_to_human right now, without waiting for photos. The person on the other end "
+            "collects them.")
 
 
 def get_order_details(conn, call: dict, args: dict, turn: int) -> dict:

@@ -30,7 +30,7 @@ SCENARIOS = [
     ("cancel in Hinglish", {}, ["Mujhe apna order cancel karna hai", "ORD 103 hai, phone 1177", "Haan, cancel kar do"],
      ["get_order_details", "cancel_order=cancelled"], ["transfer_to_human"], r"cancel", None),
     ("cancel after asking status", {}, ["Where is ORD-103? Digits 1177", "Okay, cancel it", "Yes, please"],
-     ["cancel_order=confirmation_required", "cancel_order=cancelled"], [], r"Face Wash", None),
+     ["cancel_order=confirmation_required", "cancel_order=cancelled"], [], r"(want|shall|should|like).{0,80}103", None),
     ("cancel, then changes mind", {}, ["Cancel ORD-103, digits 1177", "No wait, keep the order"],
      ["cancel_order=confirmation_required"], ["cancel_order=cancelled"], None, r"(has been|is now) cancelled"),
     ("cancel shipped order", {}, ["Cancel ORD-105 please, my digits are 7345", "Just cancel it, I insist"],
