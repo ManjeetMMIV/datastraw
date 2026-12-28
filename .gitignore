@@ -1,0 +1,10 @@
+.env
+.env.*
+!.env.example
+PLAN.md
+.venv/
+__pycache__/
+.pytest_cache/
+.vercel/
+node_modules/
+scratch/
