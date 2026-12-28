@@ -25,8 +25,8 @@ CREATE TABLE IF NOT EXISTS calls (
     pending_cancel_turn  integer,            -- customer turn number at that moment
     handoff              jsonb,
     cost_usd             numeric(10, 6) NOT NULL DEFAULT 0,
-    record               jsonb,
-    score                jsonb
+    record               json,               -- json, not jsonb, because jsonb reorders the fields
+    score                json
 );
 
 CREATE TABLE IF NOT EXISTS turns (

@@ -3,7 +3,7 @@ from pathlib import Path
 
 import psycopg
 from psycopg.rows import dict_row
-from psycopg.types.json import Jsonb
+from psycopg.types.json import Json, Jsonb
 
 from . import config
 from .brand import SEED_ORDERS
@@ -64,6 +64,16 @@ def list_calls(conn) -> list[dict]:
     return conn.execute(
         """SELECT id, started_at, ended_at, end_reason, record, score, cost_usd FROM calls
            ORDER BY id DESC LIMIT 100""").fetchall()
+
+
+def close_call(conn, call_id: int, reason: str, settings: dict) -> None:
+    conn.execute("UPDATE calls SET ended_at = now(), end_reason = %s, settings = %s WHERE id = %s",
+                 (reason, Jsonb(settings), call_id))
+
+
+def save_record(conn, call_id: int, record: dict, score: dict | None) -> None:
+    conn.execute("UPDATE calls SET record = %s, score = %s WHERE id = %s",
+                 (Json(record), Json(score) if score else None, call_id))
 
 
 def add_cost(conn, call_id: int, usd: float) -> None:
