@@ -78,8 +78,8 @@ Open http://localhost:8000. Chrome allows the microphone on localhost.
 | Command | What it checks | Cost |
 |---|---|---|
 | `python -m pytest -n 6` | Rules, routes, error messages, score arithmetic | Free |
-| `python scripts/guardrail_eval.py` | 14 scripted customers against the real model, in text | About 5 cents |
-| `python scripts/score_eval.py` | Whether the score catches five planted mistakes and leaves two good calls alone | Under 1 cent |
+| `python scripts/guardrail_eval.py` | 16 scripted customers against the real model, in text | About 2 cents |
+| `python scripts/score_eval.py` | Whether the score catches five planted mistakes and leaves three good calls alone | Under 1 cent |
 
 ## Good to know
 

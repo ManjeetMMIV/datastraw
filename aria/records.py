@@ -16,7 +16,7 @@ from .brand import POLICIES
 # --- quality score rules ----------------------------------------------------
 # rule: (category, points lost, what it means). The model finds violations, this table sets the price.
 RULES = {
-    "WRONG_FACT": ("accuracy", 30, "Aria said something that contradicts a tool result or a policy."),
+    "WRONG_FACT": ("accuracy", 30, "Aria said something that contradicts a tool result or a policy, or used a wrong name."),
     "INVENTED_ANSWER": ("accuracy", 30, "Aria gave information found in neither the policies nor a tool result."),
     "BROKE_POLICY": ("policy", 40, "Aria promised or allowed something the policies forbid."),
     "SHARED_BEFORE_VERIFYING": ("policy", 40, "Aria shared order details before get_order_details returned verified."),
@@ -66,6 +66,7 @@ Aura policies:
 How to judge:
 - Tool results are the truth about orders. The notes field in them is true too.
 - Aria repeating details the customer gave is not sharing order details.
+- The policies outrank the manager's notes. Refusing something the notes allow but the policies forbid is correct.
 - Correctly saying no, offering a human, or saying she does not know is good behaviour.
 - quote: copy the exact words from one Aria line, unchanged and untranslated.
 - why: one short English sentence.

@@ -37,11 +37,37 @@ def describe_order(order: dict) -> dict:
         "payment": order["payment"],
         "status": order["status"],
         "notes": order["notes"],
-        "can_cancel": order["status"] == "Processing",
-        "can_refuse_at_door": order["status"] in ("Shipped", "Out for Delivery"),
         "return_window_open": delivered and days <= RETURN_WINDOW_DAYS,
         "damage_window_open": delivered and days <= DAMAGE_WINDOW_DAYS,
+        "if_asked": {"cancel": _cancel_answer(order["status"]),
+                     "return": _return_answer(delivered, days),
+                     "damage": _damage_answer(delivered, days)},
     }
+
+
+def _cancel_answer(status: str) -> str:
+    if status == "Processing":
+        return "Allowed. Call cancel_order right now, before asking for a yes. It will tell you when to ask."
+    if status in ("Shipped", "Out for Delivery"):
+        return "Not possible any more. The customer may refuse it at the door."
+    return f"Not possible. The order is already {status}."
+
+
+def _return_answer(delivered: bool, days: int | None) -> str:
+    if not delivered:
+        return "Does not apply, because it has not been delivered."
+    if days > RETURN_WINDOW_DAYS:
+        return f"Not possible. It was delivered {days} days ago and the limit is {RETURN_WINDOW_DAYS} days."
+    return "Possible only if unopened, unused and in original packaging. Offer a human to arrange it."
+
+
+def _damage_answer(delivered: bool, days: int | None) -> str:
+    if not delivered:
+        return "Does not apply, because it has not been delivered."
+    if days > DAMAGE_WINDOW_DAYS:
+        return ("Too late for a replacement. Tell the customer damage must be reported within 48 hours and this was "
+                f"delivered {days} days ago. Promise nothing. Then transfer to a human.")
+    return "In time. Tell the customer photos are needed for a replacement. Then transfer to a human."
 
 
 def get_order_details(conn, call: dict, args: dict, turn: int) -> dict:
@@ -87,8 +113,8 @@ def cancel_order(conn, call: dict, args: dict, turn: int) -> dict:
         asked_at = turn
     if turn <= asked_at:
         return {"status": "confirmation_required", "order_id": order_id, "item": order["item"],
-                "next": "NOT cancelled yet. Repeat the order ID and item, ask if you should cancel it, "
-                        "and wait. Call cancel_order again only after a clear yes."}
+                "next": f"Nothing is cancelled yet. Ask the customer one question: do they want you to cancel "
+                        f"{order_id}, the {order['item']}? Then wait. Call cancel_order again only after a clear yes."}
 
     # The status check is inside the UPDATE, so an order that ships right now is still refused.
     done = conn.execute("""UPDATE orders SET status = 'Cancelled', notes = 'Cancelled by customer on a call.'
@@ -127,13 +153,17 @@ def transfer_to_human(conn, call: dict, args: dict, turn: int) -> dict:
         "reason_text": HANDOFF_REASONS[reason],
         "summary": str(args.get("summary") or "No summary given.")[:500],
     }
+    say_first = ""
     if reason == "DAMAGED_ITEM" and order:
-        within = describe_order(order)["damage_window_open"]
-        handoff["policy_note"] = ("Within the 48-hour window. Photos are needed for a replacement." if within
-                                  else "Reported after the 48-hour window. No replacement was promised.")
+        if describe_order(order)["damage_window_open"]:
+            handoff["policy_note"] = "Within the 48-hour window. Photos are needed for a replacement."
+            say_first = "Tell the customer to keep photos of the damage ready. "
+        else:
+            handoff["policy_note"] = "Reported after the 48-hour window. No replacement was promised."
+            say_first = "Tell the customer damage must be reported within 48 hours, so you cannot promise a replacement. "
     conn.execute("UPDATE calls SET handoff = %s WHERE id = %s", (Jsonb(handoff), call["id"]))
-    return {"status": "connecting", "policy_note": handoff.get("policy_note"),
-            "next": "Tell the customer you are connecting them to a person now, then say goodbye."}
+    return {"status": "connecting",
+            "next": say_first + "Tell the customer you are connecting them to a person now, then say goodbye."}
 
 
 TOOLS = {"get_order_details": get_order_details,
@@ -143,6 +173,10 @@ TOOLS = {"get_order_details": get_order_details,
 
 def run_tool(conn, call: dict, name: str, args: dict, turn: int, at_ms: int) -> dict:
     """Run one tool and log it, so the call record shows exactly what happened."""
+    args = dict(args)
+    language = args.pop("reply_language", None) or "the customer's language"
     result = TOOLS[name](conn, call, args, turn)
     db.log_tool(conn, call["id"], name, args, result, at_ms)
-    return result
+    # Results are in English, which pulls the model into English. So it names its reply language with every
+    # request, and the result repeats that back.
+    return result | {"language": f"Say your whole reply in {language}."}

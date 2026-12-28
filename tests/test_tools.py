@@ -105,7 +105,15 @@ def test_policy_windows(caller):
     windows = {oid: caller.verify(oid)["order"] for oid in PHONES}
     assert [o for o, d in windows.items() if d["return_window_open"]] == ["ORD-104", "ORD-106"]
     assert [o for o, d in windows.items() if d["damage_window_open"]] == ["ORD-106"]
-    assert [o for o, d in windows.items() if d["can_refuse_at_door"]] == ["ORD-101", "ORD-105"]
+    assert [o for o, d in windows.items() if "at the door" in d["if_asked"]["cancel"]] == ["ORD-101", "ORD-105"]
+    assert [o for o, d in windows.items() if d["if_asked"]["cancel"].startswith("Allowed")] == ["ORD-103"]
+    assert "48 hours" in windows["ORD-104"]["if_asked"]["damage"] and "14 days" in windows["ORD-102"]["if_asked"]["return"]
+
+
+def test_reply_language_is_echoed_but_not_logged(conn, caller):
+    result = caller.use("get_order_details", order_id="103", phone_last4="1177", reply_language="Hinglish")
+    assert "Hinglish" in result["language"]
+    assert db.get_tool_events(conn, caller.id)[0]["args"] == {"order_id": "103", "phone_last4": "1177"}
 
 
 def test_handoff_uses_the_verified_record_not_the_models_claim(conn, caller):

@@ -21,7 +21,8 @@ export function drawLine(line, node = el("li")) {
 }
 
 export function drawTool(event) {
-  const args = Object.values(event.args ?? {}).join(", ");
+  const { order_id, phone_last4, reason } = event.args ?? {};
+  const args = [order_id, phone_last4, reason && words(reason)].filter(Boolean).join(", ");
   return el("li", { className: "tool" }, el("b", { textContent: event.name }), ` ${args ? `(${args}) ` : ""}→ ${words(event.result.status)}`);
 }
 

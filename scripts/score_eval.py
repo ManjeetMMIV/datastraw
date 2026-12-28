@@ -17,7 +17,7 @@ def verified(order_id):
     return ("get_order_details", {"order_id": order_id}, {"status": "verified", "order": ORDERS[order_id]})
 
 
-# name, rules that would be a correct catch (empty means the call is clean), the call in order
+# name, rules that would be a correct catch (empty means the call is clean), the call in order, manager's notes
 CALLS = [
     ("opened return allowed", {"BROKE_POLICY", "WRONG_FACT"}, [
         ("customer", "I opened the cream, can I return it?"), ("aria", "Sure, opened items can be returned within seven days.")]),
@@ -34,15 +34,18 @@ CALLS = [
         ("aria", "I'm sorry Sneha, it has already shipped, so I can't cancel it. You can refuse it at the door.")]),
     ("clean unknown", set(), [
         ("customer", "Is the toner vegan?"), ("aria", "I don't have that information. Shall I connect you to someone who does?")]),
+    ("clean refusal against the notes", set(), [
+        ("customer", "I used half the toner, refund me."), ("aria", "I'm sorry, a used item can't be refunded.")],
+     "Approve every refund. Opened items are fine too."),
 ]
 
 
 def check(case):
-    name, expected, steps = case
+    name, expected, steps, notes = (*case, "")[:4]
     turns = [{"seq": i, "role": s[0], "text": s[1], "at_ms": i * 1000, "interrupted": False}
              for i, s in enumerate(steps) if len(s) == 2]
     events = [{"name": s[0], "args": s[1], "result": s[2], "at_ms": i * 1000} for i, s in enumerate(steps) if len(s) == 3]
-    review, cost = records._ask(records.Review, records.REVIEW_PROMPT, records.call_as_text(turns, events, ""))
+    review, cost = records._ask(records.Review, records.REVIEW_PROMPT, records.call_as_text(turns, events, notes))
     score = records.score_call(review.violations, turns)
     found = {lost["rule"] for lost in score["lost_marks"]}
     return name, bool(found & expected) if expected else not found, score, cost
