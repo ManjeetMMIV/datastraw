@@ -134,7 +134,13 @@ def use_tool(call_id: int, name: str, body: ToolRequest):
         if call["ended_at"]:
             raise AppError(409, "call_ended", "This call has already ended.")
         result = tools.run_tool(conn, call, name, body.args, body.turn, body.at_ms)
-        return {"result": result, "handoff": db.get_call(conn, call_id)["handoff"], "orders": db.list_orders(conn)}
+        # The customer is waiting, so fetch only what this tool changed on screen.
+        answer = {"result": result}
+        if name == "cancel_order":
+            answer["orders"] = db.list_orders(conn)
+        if name == "transfer_to_human":
+            answer["handoff"] = db.get_call(conn, call_id)["handoff"]
+        return answer
 
 
 class Turn(BaseModel):

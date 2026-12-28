@@ -225,7 +225,7 @@ export class Call {
           { token: this.token, args, turn: this.customerTurns, at_ms: this.elapsed() }, { timeout: STUCK_MS });
         result = answer.result;
         this.on.tool({ name: request.name, args, result });
-        this.on.orders(answer.orders);
+        if (answer.orders) this.on.orders(answer.orders);
         if (request.name === "transfer_to_human") {
           this.on.handoff(answer.handoff);
           this.closing = "handed_off";

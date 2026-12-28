@@ -1,6 +1,6 @@
 """The order rules, tested against a real Postgres. No OpenAI calls, so these are free.
 
-Everything runs inside one transaction that is rolled back, so the data is left untouched.
+Each test runs in one transaction that is rolled back, so tests cannot affect each other.
 """
 import pytest
 
@@ -14,8 +14,6 @@ PHONES = {order["order_id"]: order["phone_last4"] for order in SEED_ORDERS}
 @pytest.fixture
 def conn():
     connection = db.connect()
-    db.create_tables(connection)
-    db.reset_orders(connection)
     yield connection
     connection.rollback()
     connection.close()

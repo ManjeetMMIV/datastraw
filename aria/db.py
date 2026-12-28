@@ -32,10 +32,10 @@ def get_order(conn, order_id: str) -> dict | None:
 
 def reset_orders(conn) -> None:
     conn.execute("DELETE FROM orders")
-    for order in SEED_ORDERS:
-        conn.execute(
-            """INSERT INTO orders VALUES (%(order_id)s, %(customer)s, %(phone_last4)s, %(item)s,
-               %(value_inr)s, %(payment)s, %(status)s, %(notes)s, %(delivered_days_ago)s)""", order)
+    # executemany sends all rows together instead of one network trip per row.
+    conn.cursor().executemany(
+        """INSERT INTO orders VALUES (%(order_id)s, %(customer)s, %(phone_last4)s, %(item)s,
+           %(value_inr)s, %(payment)s, %(status)s, %(notes)s, %(delivered_days_ago)s)""", SEED_ORDERS)
 
 
 # --- calls ----------------------------------------------------------------
@@ -88,14 +88,15 @@ def raise_cost_to(conn, call_id: int, usd: float) -> None:
 # --- transcript and tool log ------------------------------------------------
 
 def save_turns(conn, call_id: int, turns: list[dict]) -> None:
-    for turn in turns:
-        conn.execute(
-            """INSERT INTO turns (call_id, seq, role, text, at_ms, response_ms, interrupted)
-               VALUES (%s, %s, %s, %s, %s, %s, %s)
-               ON CONFLICT (call_id, seq) DO UPDATE SET text = EXCLUDED.text,
-                   response_ms = EXCLUDED.response_ms, interrupted = EXCLUDED.interrupted""",
-            (call_id, turn["seq"], turn["role"], turn["text"], turn["at_ms"],
-             turn.get("response_ms"), turn.get("interrupted", False)))
+    if not turns:
+        return
+    conn.cursor().executemany(
+        """INSERT INTO turns (call_id, seq, role, text, at_ms, response_ms, interrupted)
+           VALUES (%s, %s, %s, %s, %s, %s, %s)
+           ON CONFLICT (call_id, seq) DO UPDATE SET text = EXCLUDED.text,
+               response_ms = EXCLUDED.response_ms, interrupted = EXCLUDED.interrupted""",
+        [(call_id, turn["seq"], turn["role"], turn["text"], turn["at_ms"],
+          turn.get("response_ms"), turn.get("interrupted", False)) for turn in turns])
 
 
 def get_turns(conn, call_id: int) -> list[dict]:

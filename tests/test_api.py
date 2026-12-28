@@ -5,16 +5,13 @@ from fastapi.testclient import TestClient
 
 import main
 from aria import config, db, records
+from aria.brand import SEED_ORDERS
 
 pytestmark = pytest.mark.skipif(not config.DATABASE_URL, reason="DATABASE_URL is not set")
 
 
 @pytest.fixture
 def client(monkeypatch):
-    with db.connect() as conn:
-        db.create_tables(conn)
-        before = db.list_orders(conn)
-        db.reset_orders(conn)
     monkeypatch.setattr(config, "OPENAI_API_KEY", "sk-test-secret")
     monkeypatch.setattr(config, "BUDGET_USD", 1e9)
     monkeypatch.setattr(httpx, "post", lambda *a, **k: httpx.Response(201, text="answer-sdp"))
@@ -22,22 +19,11 @@ def client(monkeypatch):
     def no_model(*_):
         raise RuntimeError("model is down")
     monkeypatch.setattr(records, "_ask", no_model)
-    started = []
-    test_client = TestClient(main.app)
-    test_client.started = started
-    yield test_client
-    with db.connect() as conn:  # leave the database as we found it
-        conn.execute("DELETE FROM calls WHERE id = ANY(%s)", (started,))
-        if before:
-            for order in before:
-                conn.execute("UPDATE orders SET status = %s, notes = %s WHERE order_id = %s",
-                             (order["status"], order["notes"], order["order_id"]))
+    return TestClient(main.app)
 
 
 def start(client, **settings):
-    call = client.post("/api/calls", json={"sdp": "offer", "settings": settings}).json()
-    client.started.append(call["id"])
-    return call
+    return client.post("/api/calls", json={"sdp": "offer", "settings": settings}).json()
 
 
 def test_a_whole_cancellation_call(client):
@@ -71,6 +57,8 @@ def test_a_whole_cancellation_call(client):
     opened = client.get(f"/api/calls/{call['id']}").json()
     assert listed["record"] == opened["record"] and len(opened["turns"]) == 2 and len(opened["tool_events"]) == 3
     assert call["token"] not in str(opened) + str(listed)
+
+    assert client.post("/api/orders/reset").json() == SEED_ORDERS
 
 
 def test_another_browser_cannot_use_the_call(client):
