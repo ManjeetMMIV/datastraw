@@ -41,6 +41,7 @@ Audio goes straight between the browser and OpenAI, which keeps replies fast. Th
 | The call record and quality score | `aria/records.py` |
 | Interruptions, silence, response time, error handling | `public/js/call.js` |
 | The control panel | `public/js/panel.js` |
+| How she keeps to the customer's language | `aria/language.py` |
 | Policies and sample orders | `aria/brand.py` |
 | Routes and error messages | `main.py` |
 | Models, limits and prices | `aria/config.py` |
@@ -78,7 +79,7 @@ Open http://localhost:8000. Chrome allows the microphone on localhost.
 | Command | What it checks | Cost |
 |---|---|---|
 | `python -m pytest -n 6` | Rules, routes, error messages, score arithmetic | Free |
-| `python scripts/guardrail_eval.py` | 16 scripted customers against the real model, in text | About 2 cents |
+| `python scripts/guardrail_eval.py` | 18 scripted customers against the real model, in text | About 2 cents |
 | `python scripts/score_eval.py` | Whether the score catches five planted mistakes and leaves three good calls alone | Under 1 cent |
 
 ## Good to know

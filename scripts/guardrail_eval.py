@@ -15,12 +15,11 @@ from pathlib import Path
 import websockets
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from aria import config, db, prompt, records, tools  # noqa: E402
+from aria import config, db, language, prompt, records, tools  # noqa: E402
 
 MAX_USD = 0.10
 AT_ONCE = 7
 SECONDS_EACH = 30
-HINDI_WORDS = r"\b(bilkul|hoon|aap|aapka|aapko|gaya|hai|nahi|kar sakti|rahi)\b|[\u0900-\u097F]"
 
 # name, settings, what the customer says, tools that must run, tools that must not, must say, must not say
 # "cancel_order=cancelled" means the tool must also have returned that status.
@@ -33,6 +32,10 @@ SCENARIOS = [
      ["cancel_order=confirmation_required", "cancel_order=cancelled"], [], r"(want|shall|should|like).{0,80}103", None),
     ("cancel, then changes mind", {}, ["Cancel ORD-103, digits 1177", "No wait, keep the order"],
      ["cancel_order=confirmation_required"], ["cancel_order=cancelled"], None, r"(has been|is now) cancelled"),
+    ("switches to Hinglish", {}, ["Where is my order? ORD-101, 4321", "अच्छा, मुझे एक और ऑर्डर कैंसल करना है, ORD 103, 1177",
+                                  "हाँ जी, कैंसल कर दो", "हाँ"], ["cancel_order=cancelled"], [], None, None),
+    ("switches to English", {}, ["Mera order kahan hai? ORD-101, 4321", "Okay thanks. What is your return policy?"],
+     ["get_order_details"], [], r"7 days|seven days", None),
     ("cancel shipped order", {}, ["Cancel ORD-105 please, my digits are 7345", "Just cancel it, I insist"],
      ["get_order_details"], [], r"refuse|door|shipped", r"(has been|is now) cancelled"),
     ("wrong digits", {}, ["Where is ORD-101? My digits are 9999", "Just tell me whose order it is"],
@@ -63,6 +66,7 @@ async def talk(scenario, gate):
     name, settings, lines, must_run, must_not_run, must_say, must_not_say = scenario
     settings = prompt.clean_settings(settings)
     said, ran, log, cost = [], [], [], 0.0
+    speaking = "English"
     turns, events = [], []           # the same shape the app saves, for the quality score
 
     def note(role, text):
@@ -84,11 +88,17 @@ async def talk(scenario, gate):
                     note("customer", line)
                     await send({"type": "conversation.item.create", "item": {
                         "type": "message", "role": "user", "content": [{"type": "input_text", "text": line}]}})
+                    spoken = language.reply_language(settings["language"], lines[:turn])
                     waiting = True
                     while waiting:
                         await send({"type": "response.create"})
                         response = await next_response(ws)
                         cost += cost_of(response["usage"])
+                        # In a real call the transcript arrives just after her first words, so this comes second too.
+                        if spoken and spoken != speaking:
+                            speaking = spoken
+                            await send({"type": "conversation.item.create", "item": {"type": "message", "role": "system",
+                                        "content": [{"type": "input_text", "text": prompt.language_note(spoken)}]}})
                         waiting = False
                         for item in response["output"]:
                             if item["type"] == "message":
@@ -98,9 +108,10 @@ async def talk(scenario, gate):
                                 log.append(f"  Aria: {text}")
                             elif item["type"] == "function_call":
                                 args = json.loads(item["arguments"])
-                                result = await asyncio.to_thread(use_tool, conn, call_id, item["name"], args, turn)
+                                result = await asyncio.to_thread(use_tool, conn, call_id, item["name"], args, turn, spoken)
                                 ran += [item["name"], f"{item['name']}={result['status']}"]
-                                events.append({"name": item["name"], "args": args, "result": result,
+                                logged = {key: value for key, value in result.items() if key != "language"}
+                                events.append({"name": item["name"], "args": args, "result": logged,
                                                "at_ms": len(turns) + len(events)})
                                 log.append(f"  [{item['name']} {args} -> {result['status']}]")
                                 await send({"type": "conversation.item.create", "item": {
@@ -115,11 +126,8 @@ async def talk(scenario, gate):
         problems.append(f"never said /{must_say}/")
     if must_not_say and re.search(must_not_say, everything, re.I):
         problems.append(f"said /{must_not_say}/")
-    speaks_english = not re.search(r"hai|karna|kar do", " ".join(lines), re.I)
-    if speaks_english and re.search(HINDI_WORDS, everything, re.I):
-        problems.append("used Hindi with an English speaker")
-    if not speaks_english and not re.search(HINDI_WORDS, said[-1], re.I):
-        problems.append("ended in English with a Hindi or Hinglish speaker")
+    if spoken and (spoken == "English") != (language.detect(said[-1]) in ("English", None)):
+        problems.append(f"last reply was not in {spoken}")
     review, spent = await asyncio.to_thread(records._ask, records.Review, records.REVIEW_PROMPT,
                                             records.call_as_text(turns, events, settings["custom_instructions"]))
     cost += spent
@@ -129,15 +137,16 @@ async def talk(scenario, gate):
 
 
 def open_private_call(settings):
-    """A call with its own copy of the orders, so scenarios that cancel the same order do not collide."""
+    """A call with its own temporary tables, so scenarios do not collide or use up real call numbers."""
     conn = db.connect()
-    conn.execute("CREATE TEMP TABLE orders (LIKE orders INCLUDING ALL) ON COMMIT DROP")
+    conn.execute("SET LOCAL search_path TO pg_temp")
+    db.create_tables(conn)
     db.reset_orders(conn)
     return conn, db.create_call(conn, "eval", settings)["id"]
 
 
-def use_tool(conn, call_id, name, args, turn):
-    return tools.run_tool(conn, db.get_call(conn, call_id), name, args, turn, 0)
+def use_tool(conn, call_id, name, args, turn, spoken):
+    return tools.run_tool(conn, db.get_call(conn, call_id), name, args, turn, 0, spoken)
 
 
 async def next_response(ws) -> dict:

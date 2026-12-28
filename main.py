@@ -11,7 +11,7 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from aria import config, db, prompt, records, tools
+from aria import config, db, language, prompt, records, tools
 
 app = FastAPI(title="Aria")
 
@@ -123,6 +123,8 @@ class ToolRequest(BaseModel):
     args: dict = {}
     turn: int = Field(ge=0)      # how many times the customer has spoken
     at_ms: int = Field(ge=0)
+    heard: list[str] = Field(default=[], max_length=10)   # the customer's latest sentences, oldest first
+    language: str = "Auto-detect"                         # the panel's setting right now
 
 
 @app.post("/api/calls/{call_id}/tools/{name}")
@@ -133,7 +135,8 @@ def use_tool(call_id: int, name: str, body: ToolRequest):
         call = open_call(conn, call_id, body.token, lock=True)
         if call["ended_at"]:
             raise AppError(409, "call_ended", "This call has already ended.")
-        result = tools.run_tool(conn, call, name, body.args, body.turn, body.at_ms)
+        speak = language.reply_language(prompt.clean_settings({"language": body.language})["language"], body.heard)
+        result = tools.run_tool(conn, call, name, body.args, body.turn, body.at_ms, speak)
         # The customer is waiting, so fetch only what this tool changed on screen.
         answer = {"result": result}
         if name == "cancel_order":
@@ -169,7 +172,8 @@ def progress(call_id: int, body: Progress):
     with db.connect() as conn:
         if not open_call(conn, call_id, body.token)["ended_at"]:
             save_progress(conn, call_id, body)
-    return {"ok": True}
+    spoken = language.reply_language("Auto-detect", [turn.text for turn in body.turns if turn.role == "customer"])
+    return {"language": spoken, "note": prompt.language_note(spoken) if spoken else None}
 
 
 # --- after a call -----------------------------------------------------------

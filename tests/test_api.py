@@ -61,6 +61,17 @@ def test_a_whole_cancellation_call(client):
     assert client.post("/api/orders/reset").json() == SEED_ORDERS
 
 
+def test_the_server_tells_the_browser_when_the_customer_switches_language(client):
+    call = start(client)
+    turns = [{"seq": 0, "role": "customer", "text": "Mera order kahan hai", "at_ms": 0}]
+    answer = client.post(f"/api/calls/{call['id']}/progress", json={"token": call["token"], "turns": turns}).json()
+    assert answer["language"] == "Hinglish" and "Hinglish" in answer["note"]
+    body = {"token": call["token"], "args": {"order_id": "103", "phone_last4": "1177"}, "turn": 1, "at_ms": 0}
+    use = lambda **extra: client.post(f"/api/calls/{call['id']}/tools/get_order_details", json=body | extra).json()["result"]
+    assert "Hinglish" in use(heard=["Mera order kahan hai"])["language"]
+    assert "in English" in use(heard=["Mera order kahan hai"], language="English")["language"]
+
+
 def test_another_browser_cannot_use_the_call(client):
     call = start(client)
     body = {"token": "guess", "args": {}, "turn": 1, "at_ms": 0}

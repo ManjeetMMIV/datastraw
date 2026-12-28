@@ -77,7 +77,7 @@ def get_order_details(conn, call: dict, args: dict, turn: int) -> dict:
                 "next": "Do not try again. Offer to connect the customer to a human."}
 
     order_id, phone = clean_order_id(args.get("order_id")), clean_phone(args.get("phone_last4"))
-    missing = [label for label, value in (("order ID, like ORD-101", order_id),
+    missing = [label for label, value in (("order ID", order_id),
                                           ("last 4 digits of the phone number", phone)) if not value]
     if missing:
         return {"status": "need_info", "missing": missing, "next": "Ask the customer for what is missing."}
@@ -172,12 +172,9 @@ TOOLS = {"get_order_details": get_order_details,
          "transfer_to_human": transfer_to_human}
 
 
-def run_tool(conn, call: dict, name: str, args: dict, turn: int, at_ms: int) -> dict:
+def run_tool(conn, call: dict, name: str, args: dict, turn: int, at_ms: int, language: str | None = None) -> dict:
     """Run one tool and log it, so the call record shows exactly what happened."""
-    args = dict(args)
-    language = args.pop("reply_language", None) or "the customer's language"
     result = TOOLS[name](conn, call, args, turn)
     db.log_tool(conn, call["id"], name, args, result, at_ms)
-    # Results are in English, which pulls the model into English. So it names its reply language with every
-    # request, and the result repeats that back.
-    return result | {"language": f"Say your whole reply in {language}."}
+    # Results are in English, which pulls the model into English, so each one names the language to answer in.
+    return result | {"language": f"Say your whole reply in {language or 'the language the customer is speaking'}."}

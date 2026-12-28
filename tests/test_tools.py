@@ -110,10 +110,10 @@ def test_policy_windows(caller):
     assert "48 hours" in windows["ORD-104"]["if_asked"]["damage"] and "14 days" in windows["ORD-102"]["if_asked"]["return"]
 
 
-def test_reply_language_is_echoed_but_not_logged(conn, caller):
-    result = caller.use("get_order_details", order_id="103", phone_last4="1177", reply_language="Hinglish")
-    assert "Hinglish" in result["language"]
-    assert db.get_tool_events(conn, caller.id)[0]["args"] == {"order_id": "103", "phone_last4": "1177"}
+def test_results_name_the_reply_language_but_the_log_does_not(conn, caller):
+    call = db.get_call(conn, caller.id)
+    result = tools.run_tool(conn, call, "get_order_details", {"order_id": "103", "phone_last4": "1177"}, 1, 0, "Hinglish")
+    assert "Hinglish" in result["language"] and "language" not in db.get_tool_events(conn, caller.id)[0]["result"]
 
 
 def test_handoff_uses_the_verified_record_not_the_models_claim(conn, caller):

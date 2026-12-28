@@ -14,9 +14,10 @@ export class Call {
     this.on = on;                 // { status, line, tool, handoff, orders, notice, ended }
     this.lines = new Map();       // OpenAI item id -> transcript line
     this.customerTurns = 0;
+    this.language = "English";    // what the customer speaks. Aria's greeting is in English
     this.usage = {};
     this.responding = false;      // OpenAI is generating a reply
-    this.unplayed = new Set();    // ids of replies whose audio has not finished playing, oldest first
+    this.playing = false;         // Aria's voice is coming out of the speaker
     this.toolsRunning = 0;
     this.replyOwed = false;       // a tool result is waiting for a reply
     this.checkedIn = false;
@@ -143,7 +144,9 @@ export class Call {
         this.replyId = event.response.id;
         break;
       case "response.output_audio_transcript.delta":
-        if (!this.lines.has(event.item_id)) this.unplayed.add(event.response_id);
+        // Two replies in a row share one "audio started" event, so her words also prove she is not stuck.
+        this.clear("stuck");
+        this.retried = false;
         this.addLine(event.item_id, "aria", event.response_id);
         this.write(event.item_id, event.delta, true);
         break;
@@ -152,7 +155,7 @@ export class Call {
         this.write(event.item_id, event.transcript, false);
         break;
       case "output_audio_buffer.started":
-        this.unplayed.add(event.response_id);
+        this.playing = true;
         this.clear("stuck");
         this.clear("silence");
         this.retried = false;
@@ -160,12 +163,11 @@ export class Call {
         this.setStatus("Speaking");
         break;
       case "output_audio_buffer.stopped":
-        // Replies play in order, so everything up to this one has been heard.
-        for (const id of this.unplayed) { this.unplayed.delete(id); if (id === event.response_id) break; }
+        this.playing = false;     // sent once everything generated so far has been played
         this.ariaFinished();
         break;
       case "output_audio_buffer.cleared":
-        this.unplayed.clear();
+        this.playing = false;
         this.markInterrupted(event.response_id);
         break;
       case "response.done":
@@ -180,8 +182,6 @@ export class Call {
         break;
     }
   }
-
-  get playing() { return this.unplayed.size > 0; }
 
   async replyDone(response) {
     this.responding = false;
@@ -222,7 +222,8 @@ export class Call {
       try {
         const args = JSON.parse(request.arguments || "{}");
         const answer = await api(`/api/calls/${this.id}/tools/${request.name}`,
-          { token: this.token, args, turn: this.customerTurns, at_ms: this.elapsed() }, { timeout: STUCK_MS });
+          { token: this.token, args, turn: this.customerTurns, at_ms: this.elapsed(), heard: this.heardLately(), language: this.settings.language },
+          { timeout: STUCK_MS });
         result = answer.result;
         this.on.tool({ name: request.name, args, result });
         if (answer.orders) this.on.orders(answer.orders);
@@ -254,8 +255,13 @@ export class Call {
     this.waitForReply();
   }
 
+  // Tell Aria something the customer does not hear.
+  system(text) {
+    this.send({ type: "conversation.item.create", item: { type: "message", role: "system", content: [{ type: "input_text", text }] } });
+  }
+
   prompt(instruction) {
-    this.send({ type: "conversation.item.create", item: { type: "message", role: "system", content: [{ type: "input_text", text: instruction }] } });
+    this.system(instruction);
     this.reply();
   }
 
@@ -268,7 +274,8 @@ export class Call {
 
   ariaFinished() {
     if (this.responding || this.playing || this.toolsRunning) return;
-    if (this.closing && this.closingArmed) return this.end(this.closing);
+    // The last word is still on its way to the speaker, so wait a moment before hanging up.
+    if (this.closing && this.closingArmed) return this.after("hangUp", 800, () => this.end(this.closing));
     this.setStatus("Listening");
     this.after("silence", SILENCE_MS, () => {
       if (this.checkedIn) return this.sayGoodbye("silence", "The customer is still silent. Say a polite one-sentence goodbye and that they can call again any time.");
@@ -283,7 +290,7 @@ export class Call {
   }
 
   noReply() {
-    if (this.toolsRunning) return;
+    if (this.toolsRunning || this.playing) return;
     if (this.retried) return this.end("provider_error", "Aria stopped responding, so the call ended. Please try again.");
     this.retried = true;
     this.on.notice("Aria is taking longer than usual. Trying again…");
@@ -309,7 +316,7 @@ export class Call {
     const { session, note } = this.pendingSettings;
     this.pendingSettings = null;
     this.send({ type: "session.update", session });
-    this.send({ type: "conversation.item.create", item: { type: "message", role: "system", content: [{ type: "input_text", text: note }] } });
+    this.system(note);
   }
 
   // --- transcript -----------------------------------------------------------------------
@@ -340,6 +347,8 @@ export class Call {
     this.save();
   }
 
+  heardLately() { return [...this.lines.values()].filter((line) => line.role === "customer" && line.text).slice(-5).map((line) => line.text); }
+
   // From the end of the customer's speech to Aria's first sound. OpenAI reports the end of speech only after
   // the silence window has passed, so that window is added back to keep the number honest.
   measureReply(responseId) {
@@ -367,8 +376,17 @@ export class Call {
     return { token: this.token, turns, usage: this.usage };
   }
 
-  save() {
-    if (this.id) api(`/api/calls/${this.id}/progress`, this.progress()).catch((problem) => console.warn("Could not save progress:", problem.message));
+  async save() {
+    if (!this.id) return;
+    try {
+      const { language, note } = await api(`/api/calls/${this.id}/progress`, this.progress());
+      // The server worked out which language the customer is speaking. Tell Aria only when it changes.
+      if (!language || language === this.language || this.over) return;
+      this.language = language;
+      if (this.settings.language === "Auto-detect") this.system(note);
+    } catch (problem) {
+      console.warn("Could not save progress:", problem.message);
+    }
   }
 
   // --- helpers ------------------------------------------------------------------------------
