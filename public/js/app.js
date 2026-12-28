@@ -70,6 +70,7 @@ async function startCall() {
         $("result").hidden = false;
       },
       saved(record, problem) {
+        if (record) $("transcript").replaceChildren();   // the full transcript is in the result below
         $("result").replaceChildren(...(record ? drawCall(record) : [el("p", { className: "notice error", textContent: `The call record could not be saved. ${problem}` })]));
       },
     },
