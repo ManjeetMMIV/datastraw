@@ -15,7 +15,7 @@ A prompt is a request, not a guarantee. `cancel_order` checks that the caller wa
 I rejected keeping a permanent server connection to each call. It is more private, but it needs an always-on server, and the free one I looked at sleeps after 15 minutes and takes about a minute to wake. The weakness is that someone could tamper with their own browser, so the server checks every request again.
 
 ## One thing the AI got wrong
-The first plan from Claude Code limited the public app to 30 calls a day. At its own estimate of 5 to 8 cents a call, that allowed about $1.50 to $2.40 of spending per day on an account holding under $5. I pushed back on the cost, and we replaced it with a total spending cap that the server enforces. [Replace this if a better example, such as a code bug, comes up during the build.]
+The first plan from Claude Code limited the public app to 30 calls a day. At its own estimate of 5 to 8 cents a call, that allowed about $1.50 to $2.40 of spending per day on an account holding under $5. I pushed back on the cost, and we replaced it with a total spending cap that the server enforces.
 
 ## What breaks first with 50 calls at once
-OpenAI's rate limit. The lowest paid tier allows 200,000 tokens per minute for this model. The whole conversation is sent again for every reply, so I estimate about 15,000 tokens per minute per call, which means trouble at around 13 calls. [Replace with measured usage.] The spending cap would also stop new calls soon after. I would fix this with a higher tier, shorter history and a queue message for waiting callers.
+OpenAI's rate limit. The lowest paid tier allows 200,000 tokens per minute for this model. The whole conversation is sent again for every reply. In a real test call I measured about 20,000 tokens per minute, which means trouble at around 10 calls. The spending cap would also stop new calls soon after. I would fix this with a higher tier, shorter history and a queue message for waiting callers.

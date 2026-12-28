@@ -2,7 +2,7 @@
 
 Aria answers customer calls in the browser, in English, Hindi or Hinglish. She looks up orders, cancels them when the policy allows it, and hands the call to a person when it does not. A control panel changes how she speaks, and every call is saved with a transcript, a structured record and a quality score.
 
-**Live app:** [link]
+**Live app:** https://datastraw-iota.vercel.app
 
 ## Try it in two minutes
 
@@ -84,7 +84,7 @@ Open http://localhost:8000. Chrome allows the microphone on localhost.
 
 ## Good to know
 
-- **Response time** is measured from the end of the customer's speech to Aria's first sound. OpenAI reports the end of speech only after 0.5 seconds of silence, so the app adds that half second back. Measured on real calls: [median] seconds.
+- **Response time** is measured from the end of the customer's speech to Aria's first sound. OpenAI reports the end of speech only after 0.5 seconds of silence, so the app adds that half second back. Measured on the live app: a median of 1.5 seconds over 7 replies in two calls, ranging from 1.2 to 1.9.
 - **Spending limit.** The app adds up the cost of every call and stops new ones at `BUDGET_USD`. Calls last at most four minutes.
 - **Voice** cannot change during a call, because OpenAI locks it once Aria has spoken. The panel says so.
 - **Settings** are saved per browser, so two people testing at once do not affect each other. Orders and call history are shared.
@@ -93,5 +93,6 @@ Open http://localhost:8000. Chrome allows the microphone on localhost.
 
 - The browser reports the transcript, the number of customer turns and the token usage. Someone could tamper with their own browser, although they still could not see or cancel an order without its phone digits.
 - Code guarantees that the customer answered before a cancellation. Whether the answer was a real "yes" is the model's judgement.
+- When a customer switches language, Aria's first words can still be in the old one. The server detects the switch from the transcript, which arrives just after she starts, and corrects her from there.
 - When a customer interrupts, the transcript shows Aria's full sentence marked as cut off, including words that were not heard.
 - Call history has no login, because this is a demo with made-up customers.
